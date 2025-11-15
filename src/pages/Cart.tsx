@@ -7,27 +7,77 @@ import { Plus, Minus, Trash2, ArrowLeft, ShoppingBag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
+declare global {
+  interface Window {
+    Razorpay: any;
+  }
+}
+
 const Cart = () => {
   const items = useCartStore((state) => state.items);
   const addItem = useCartStore((state) => state.addItem);
   const removeItem = useCartStore((state) => state.removeItem);
   const clearCart = useCartStore((state) => state.clearCart);
-  const totalPrice = useCartStore((state) => state.getTotalPrice());
   const totalItems = useCartStore((state) => state.getTotalItems());
+  const totalPrice = useCartStore((state) => state.getCartTotal());
 
   const deliveryFee = 2.99;
   const tax = totalPrice * 0.1;
   const total = totalPrice + deliveryFee + tax;
 
-  const handleCheckout = () => {
-    toast.success("Order placed successfully! (Mock checkout)");
-    clearCart();
+  // Dynamically load Razorpay script
+  const loadRazorpayScript = () => {
+    return new Promise<boolean>((resolve) => {
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
+  const handlePayment = async () => {
+    if (items.length === 0) {
+      toast.error("Your cart is empty!");
+      return;
+    }
+
+    const res = await loadRazorpayScript();
+    if (!res) {
+      toast.error("Failed to load Razorpay SDK. Are you online?");
+      return;
+    }
+
+    const options = {
+      key: "rzp_test_RFPjS89YJb6J7f", // Replace with your Razorpay key
+      amount: Math.round(total * 100), // in paise
+      currency: "USD",
+      name: "CraveCart",
+      description: "Food Order Payment",
+      handler: function (response: any) {
+        const orderData = {
+          totalItems,
+          totalAmount: total.toFixed(2),
+        };
+        localStorage.setItem("lastOrder", JSON.stringify(orderData));
+        clearCart();
+        window.location.href = "/checkout-success";
+      },
+      prefill: {
+        name: "Customer Name",
+        email: "customer@example.com",
+        contact: "9999999999",
+      },
+      theme: { color: "#3b82f6" },
+    };
+
+    const rzp = new window.Razorpay(options);
+    rzp.open();
   };
 
   return (
     <div className="min-h-screen bg-muted/30">
       <Header cartItemCount={totalItems} />
-      
       <div className="container mx-auto px-4 py-8">
         <Link to="/">
           <Button variant="ghost" className="mb-6">
@@ -58,7 +108,7 @@ const Cart = () => {
             {/* Cart Items */}
             <div className="lg:col-span-2 space-y-4">
               <Card>
-                <CardHeader className="flex flex-row items-center justify-between">
+                <CardHeader className="flex justify-between items-center">
                   <CardTitle>Cart Items</CardTitle>
                   <Button
                     variant="ghost"
@@ -74,19 +124,20 @@ const Cart = () => {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {items.map((item) => (
-                    <div key={item.id} className="flex gap-4 p-4 rounded-lg bg-muted/50">
+                    <div
+                      key={item.id}
+                      className="flex gap-4 p-4 rounded-lg bg-muted/50"
+                    >
                       <img
                         src={item.image}
                         alt={item.name}
                         className="w-20 h-20 object-cover rounded-lg"
                       />
-                      
                       <div className="flex-1">
                         <h3 className="font-semibold mb-1">{item.name}</h3>
                         <p className="text-sm text-muted-foreground mb-2">
                           ${item.price.toFixed(2)} each
                         </p>
-                        
                         <div className="flex items-center gap-2">
                           <Button
                             size="icon"
@@ -108,7 +159,6 @@ const Cart = () => {
                           </Button>
                         </div>
                       </div>
-                      
                       <div className="text-right">
                         <p className="font-bold text-lg">
                           ${(item.price * item.quantity).toFixed(2)}
@@ -141,25 +191,18 @@ const Cart = () => {
                       <span className="font-medium">${tax.toFixed(2)}</span>
                     </div>
                   </div>
-                  
                   <Separator />
-                  
                   <div className="flex justify-between text-lg font-bold">
                     <span>Total</span>
                     <span className="text-primary">${total.toFixed(2)}</span>
                   </div>
-                  
                   <Button
                     size="lg"
                     className="w-full bg-accent hover:bg-accent/90"
-                    onClick={handleCheckout}
+                    onClick={handlePayment}
                   >
                     Proceed to Checkout
                   </Button>
-                  
-                  <p className="text-xs text-muted-foreground text-center">
-                    This is a demo checkout. No actual payment will be processed.
-                  </p>
                 </CardContent>
               </Card>
             </div>

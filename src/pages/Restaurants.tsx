@@ -1,97 +1,61 @@
-import { useState } from "react";
-import Header from "@/components/Header";
-import RestaurantCard from "@/components/RestaurantCard";
-import { restaurants, cuisines } from "@/lib/mockData";
-import { useCartStore } from "@/lib/cartStore";
-import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Filter } from "lucide-react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+interface Restaurant {
+  id: string;
+  name: string;
+  cuisine?: string;
+}
 
 const Restaurants = () => {
-  const totalItems = useCartStore((state) => state.getTotalItems());
-  const [selectedCuisine, setSelectedCuisine] = useState<string>("all");
-  const [sortBy, setSortBy] = useState<string>("rating");
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const filteredRestaurants = restaurants
-    .filter((r) => selectedCuisine === "all" || r.cuisine === selectedCuisine)
-    .sort((a, b) => {
-      if (sortBy === "rating") return b.rating - a.rating;
-      if (sortBy === "deliveryTime") {
-        const aTime = parseInt(a.deliveryTime.split("-")[0]);
-        const bTime = parseInt(b.deliveryTime.split("-")[0]);
-        return aTime - bTime;
+  useEffect(() => {
+    const fetchRestaurants = async () => {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from("restaurants")
+        .select("*");
+
+      if (error) {
+        console.error("Error fetching restaurants:", error.message);
+        setLoading(false);
+        return;
       }
-      if (sortBy === "deliveryFee") return a.deliveryFee - b.deliveryFee;
-      return 0;
-    });
+
+      // Remove duplicates based on id
+      const uniqueRestaurants = data.filter(
+        (v, i, a) => a.findIndex((t) => t.id === v.id) === i
+      );
+
+      setRestaurants(uniqueRestaurants);
+      setLoading(false);
+    };
+
+    fetchRestaurants();
+  }, []);
+
+  if (loading) return <p className="text-center mt-10">Loading restaurants...</p>;
+
+  if (restaurants.length === 0)
+    return <p className="text-center mt-10">No restaurants found.</p>;
 
   return (
-    <div className="min-h-screen">
-      <Header cartItemCount={totalItems} />
-      
-      <div className="container mx-auto px-4 py-8">
-        <h1 className="text-4xl font-bold mb-8">Restaurants Near You</h1>
-        
-        {/* Filters */}
-        <div className="flex flex-wrap gap-4 mb-8 p-4 bg-card rounded-lg shadow-card">
-          <div className="flex items-center gap-2">
-            <Filter className="h-5 w-5 text-muted-foreground" />
-            <span className="font-medium">Filters:</span>
-          </div>
-          
-          <Select value={selectedCuisine} onValueChange={setSelectedCuisine}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Cuisine" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Cuisines</SelectItem>
-              {cuisines.map((cuisine) => (
-                <SelectItem key={cuisine} value={cuisine}>
-                  {cuisine}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select value={sortBy} onValueChange={setSortBy}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Sort by" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="rating">Highest Rated</SelectItem>
-              <SelectItem value="deliveryTime">Fastest Delivery</SelectItem>
-              <SelectItem value="deliveryFee">Lowest Fee</SelectItem>
-            </SelectContent>
-          </Select>
-          
-          {(selectedCuisine !== "all" || sortBy !== "rating") && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setSelectedCuisine("all");
-                setSortBy("rating");
-              }}
-            >
-              Clear Filters
-            </Button>
-          )}
-        </div>
-
-        {/* Restaurant Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredRestaurants.map((restaurant) => (
-            <RestaurantCard key={restaurant.id} restaurant={restaurant} />
-          ))}
-        </div>
-
-        {filteredRestaurants.length === 0 && (
-          <div className="text-center py-20">
-            <p className="text-xl text-muted-foreground">
-              No restaurants found matching your filters.
+    <div className="container mx-auto px-4 py-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {restaurants.map((restaurant) => (
+        <Card key={restaurant.id} className="hover:shadow-lg transition-shadow">
+          <CardHeader>
+            <CardTitle>{restaurant.name}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-muted-foreground">
+              {restaurant.cuisine ? restaurant.cuisine.replace(/;/g, ", ") : "Not specified"}
             </p>
-          </div>
-        )}
-      </div>
+          </CardContent>
+        </Card>
+      ))}
     </div>
   );
 };
